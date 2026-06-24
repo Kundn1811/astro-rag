@@ -1,0 +1,21 @@
+# Virtual environment
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Environment variables / secrets
+.env
+
+# Data files (keep the folder, ignore the documents you drop in)
+data/raw/*
+!data/raw/.gitkeep
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
