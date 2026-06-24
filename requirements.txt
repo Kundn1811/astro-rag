@@ -2,6 +2,6 @@
 fastapi==0.138.0
 uvicorn[standard]==0.49.0
 
-# Ingestion (Day 1) — added as we build the loader/chunker
-# pypdf        # PDF text extraction
-# tiktoken     # token counting, to inspect chunk sizes
+# Ingestion (Day 1)
+pypdf==6.14.2    # PDF text extraction
+# tiktoken     # token counting, to inspect chunk sizes (added with the chunker)
