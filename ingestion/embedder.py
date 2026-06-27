@@ -1,9 +1,9 @@
 """Stage 3 of ingestion: EMBED.
 
-Turn chunks (plain text) into vectors (lists of floats) with Gemini's
-gemini-embedding-001, served via **Vertex AI**. These vectors are what Qdrant
-stores and what similarity search compares -- the "why" behind every choice
-here lives in docs/day2-embeddings.md.
+Turn chunks (plain text) into vectors (lists of floats) with Vertex AI's
+text-embedding-005. These vectors are what Qdrant stores and what similarity
+search compares -- the "why" behind every choice here lives in
+docs/day2-embeddings.md.
 
 Auth: Vertex AI uses Application Default Credentials. Point the env var
 GOOGLE_APPLICATION_CREDENTIALS at your service-account JSON and the SDK picks
@@ -12,10 +12,8 @@ it up; project is read from that JSON unless GOOGLE_CLOUD_PROJECT overrides it.
 Decisions that bite in production if you get them wrong:
     * task_type=RETRIEVAL_DOCUMENT for corpus chunks (queries use a *different*
       task_type at search time, but the SAME model).
-    * gemini-embedding-001 only returns unit-length vectors at its full 3072
-      dims; at any reduced dim the output is NOT normalized -- so we normalize
-      ourselves, keeping Qdrant's cosine metric correct no matter what.
-    * The model accepts ONE input per request, so this is one call per chunk.
+    * Batch the chunks: text-embedding-005 accepts many inputs per request, so
+      we send them in batches instead of one call per chunk.
 """
 
 import json
@@ -27,13 +25,17 @@ from google.genai import types
 
 # Same model MUST be used for documents (here) and queries (later) -- vectors
 # from two models live in incompatible spaces.
-_MODEL = "gemini-embedding-001"
+_MODEL = "text-embedding-005"
 _TASK_TYPE_DOCUMENT = "RETRIEVAL_DOCUMENT"
 
-# gemini-embedding-001 defaults to 3072 dims but supports Matryoshka truncation
-# to 1536 or 768. We pick 768: smaller/cheaper to store, plenty for this corpus.
-# Whatever we pick here is the vector size the Qdrant collection must use.
-_OUTPUT_DIM = 768
+# text-embedding-005 outputs 768-dim, unit-normalized vectors natively. This is
+# the vector size the Qdrant collection must use.
+_EMBED_DIM = 768
+
+# Vertex caps both the number of inputs (up to 250) AND the total tokens per
+# request, so we batch conservatively: ~500-token chunks * 32 stays well under
+# the token ceiling.
+_BATCH_SIZE = 32
 
 # Region that serves the model; override with GOOGLE_CLOUD_LOCATION if needed.
 _DEFAULT_LOCATION = "us-central1"
@@ -76,7 +78,8 @@ def _project_from_credentials(path: str) -> str:
 def _normalize(vector: list[float]) -> list[float]:
     """L2-normalize so cosine/dot-product compare direction only.
 
-    A no-op on vectors that are already unit length, so it's always safe to run.
+    text-embedding-005 already returns unit-length vectors, so this is a no-op
+    here -- kept as defensive insurance if the model or output dim ever changes.
     """
     norm = math.sqrt(sum(x * x for x in vector))
     if norm == 0.0:
@@ -91,28 +94,24 @@ def embed_documents(chunks: list[str]) -> list[list[float]]:
         chunks: chunk texts from the chunker (Stage 2).
 
     Returns:
-        One `_OUTPUT_DIM`-float, unit-normalized vector per input chunk, in the
+        One `_EMBED_DIM`-float, unit-normalized vector per input chunk, in the
         same order. An empty input yields an empty list (no API call).
     """
     if not chunks:
         return []
 
     client = _get_client()
-    config = types.EmbedContentConfig(
-        task_type=_TASK_TYPE_DOCUMENT,
-        output_dimensionality=_OUTPUT_DIM,
-    )
+    config = types.EmbedContentConfig(task_type=_TASK_TYPE_DOCUMENT)
 
-    # gemini-embedding-001 accepts one input per request, so we issue one call
-    # per chunk. Fine for a small corpus; a large one would fire these
-    # concurrently (async) instead -- a later optimization, not a Day-2 concern.
     vectors: list[list[float]] = []
-    for chunk in chunks:
+    for start in range(0, len(chunks), _BATCH_SIZE):
+        batch = chunks[start : start + _BATCH_SIZE]
         response = client.models.embed_content(
             model=_MODEL,
-            contents=chunk,
+            contents=batch,
             config=config,
         )
-        vectors.append(_normalize(response.embeddings[0].values))
+        # response.embeddings is one entry per input, in order.
+        vectors.extend(_normalize(embedding.values) for embedding in response.embeddings)
 
     return vectors
