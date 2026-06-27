@@ -5,3 +5,7 @@ uvicorn[standard]==0.49.0
 # Ingestion (Day 1)
 pypdf==6.14.2      # PDF text extraction
 tiktoken==0.13.0   # token counting, to size and inspect chunks
+
+# Embeddings (Day 2)
+google-genai==2.10.0   # Gemini SDK: text-embedding-004
+python-dotenv==1.2.2   # load GEMINI_API_KEY from .env

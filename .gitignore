@@ -11,6 +11,9 @@ __pycache__/
 # Environment variables / secrets
 .env
 
+# Local Claude planning notes (personal, untracked)
+CLAUDE.local.md
+
 # Data files (keep the folder, ignore the documents you drop in)
 data/raw/*
 !data/raw/.gitkeep
