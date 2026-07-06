@@ -1,0 +1,20 @@
+# Qdrant vector database, run locally via Docker.
+#
+# Why Docker over an in-process store (Chroma, or qdrant-client's local mode):
+# this is the same server image you'd run in production, so the code path,
+# client API, and operational story all match what you'd actually ship. That
+# is the interview point -- "I ran the real vector DB, not a toy embedded one."
+#
+# Start it with:   docker compose up -d
+# Dashboard:       http://localhost:6333/dashboard
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    container_name: astro-rag-qdrant
+    ports:
+      - "6333:6333"   # REST / HTTP API (what qdrant-client uses by default)
+      - "6334:6334"   # gRPC API (faster; optional)
+    volumes:
+      # Persist the collection to disk so restarts don't wipe the index.
+      - ./qdrant_storage:/qdrant/storage
+    restart: unless-stopped

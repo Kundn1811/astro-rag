@@ -9,3 +9,6 @@ tiktoken==0.13.0   # token counting, to size and inspect chunks
 # Embeddings (Day 2)
 google-genai==2.10.0   # Gemini SDK: text-embedding-004
 python-dotenv==1.2.2   # load GEMINI_API_KEY from .env
+
+# Vector store (Day 3)
+qdrant-client==1.18.0  # Qdrant: store vectors + similarity search

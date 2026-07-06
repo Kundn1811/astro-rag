@@ -1,32 +1,33 @@
 """Stage 3 of ingestion: EMBED.
 
-Turn chunks (plain text) into vectors (lists of floats) with Vertex AI's
-text-embedding-005. These vectors are what Qdrant stores and what similarity
-search compares -- the "why" behind every choice here lives in
-docs/day2-embeddings.md.
+Turn text into vectors (lists of floats) with Vertex AI's text-embedding-005.
+For corpus chunks the vectors are what Qdrant stores; for a search query the
+vector is what similarity search compares against them. The "why" behind every
+choice here lives in docs/day2-embeddings.md.
 
-Auth: Vertex AI uses Application Default Credentials. Point the env var
-GOOGLE_APPLICATION_CREDENTIALS at your service-account JSON and the SDK picks
-it up; project is read from that JSON unless GOOGLE_CLOUD_PROJECT overrides it.
+The authenticated Vertex client is shared with generation and lives in
+vertex.py -- see there for the credential/env details.
 
 Decisions that bite in production if you get them wrong:
-    * task_type=RETRIEVAL_DOCUMENT for corpus chunks (queries use a *different*
-      task_type at search time, but the SAME model).
+    * task_type differs by SIDE, same model: RETRIEVAL_DOCUMENT for corpus
+      chunks (embed_documents), RETRIEVAL_QUERY for search queries (embed_query).
+      This asymmetry is what lets short questions match long passages well.
+    * Same model everywhere: vectors from two different models live in
+      incompatible spaces, so comparing them is noise.
     * Batch the chunks: text-embedding-005 accepts many inputs per request, so
       we send them in batches instead of one call per chunk.
 """
 
-import json
 import math
-import os
 
-from google import genai
 from google.genai import types
 
-# Same model MUST be used for documents (here) and queries (later) -- vectors
-# from two models live in incompatible spaces.
+from vertex import get_client
+
+# Same model MUST be used for documents and queries.
 _MODEL = "text-embedding-005"
-_TASK_TYPE_DOCUMENT = "RETRIEVAL_DOCUMENT"
+_TASK_TYPE_DOCUMENT = "RETRIEVAL_DOCUMENT"  # corpus side
+_TASK_TYPE_QUERY = "RETRIEVAL_QUERY"        # query side
 
 # text-embedding-005 outputs 768-dim, unit-normalized vectors natively. This is
 # the vector size the Qdrant collection must use.
@@ -36,43 +37,6 @@ _EMBED_DIM = 768
 # request, so we batch conservatively: ~500-token chunks * 32 stays well under
 # the token ceiling.
 _BATCH_SIZE = 32
-
-# Region that serves the model; override with GOOGLE_CLOUD_LOCATION if needed.
-_DEFAULT_LOCATION = "us-central1"
-
-# One client, created lazily on first use (so importing this module needs no
-# credentials -- handy for tests and tooling that never embed).
-_client: genai.Client | None = None
-
-
-def _get_client() -> genai.Client:
-    """Return a cached Vertex AI Gemini client."""
-    global _client
-    if _client is None:
-        creds_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
-        if not creds_path:
-            raise RuntimeError(
-                "GOOGLE_APPLICATION_CREDENTIALS is not set. Point it at your "
-                "Vertex AI service-account JSON (in .env or the shell)."
-            )
-        project = os.environ.get("GOOGLE_CLOUD_PROJECT") or _project_from_credentials(
-            creds_path
-        )
-        location = os.environ.get("GOOGLE_CLOUD_LOCATION", _DEFAULT_LOCATION)
-        _client = genai.Client(vertexai=True, project=project, location=location)
-    return _client
-
-
-def _project_from_credentials(path: str) -> str:
-    """Read project_id out of the service-account JSON (saves one env var)."""
-    with open(path, encoding="utf-8") as f:
-        data = json.load(f)
-    project = data.get("project_id")
-    if not project:
-        raise RuntimeError(
-            "No project_id in the credentials file; set GOOGLE_CLOUD_PROJECT."
-        )
-    return project
 
 
 def _normalize(vector: list[float]) -> list[float]:
@@ -90,6 +54,8 @@ def _normalize(vector: list[float]) -> list[float]:
 def embed_documents(chunks: list[str]) -> list[list[float]]:
     """Embed corpus `chunks` into vectors, preserving input order.
 
+    Uses task_type RETRIEVAL_DOCUMENT -- the corpus side of asymmetric search.
+
     Args:
         chunks: chunk texts from the chunker (Stage 2).
 
@@ -100,7 +66,7 @@ def embed_documents(chunks: list[str]) -> list[list[float]]:
     if not chunks:
         return []
 
-    client = _get_client()
+    client = get_client()
     config = types.EmbedContentConfig(task_type=_TASK_TYPE_DOCUMENT)
 
     vectors: list[list[float]] = []
@@ -115,3 +81,21 @@ def embed_documents(chunks: list[str]) -> list[list[float]]:
         vectors.extend(_normalize(embedding.values) for embedding in response.embeddings)
 
     return vectors
+
+
+def embed_query(query: str) -> list[float]:
+    """Embed a single search query into a vector for similarity search.
+
+    Uses task_type RETRIEVAL_QUERY -- the query side of asymmetric search. Same
+    model as embed_documents, DIFFERENT task type: that asymmetry nudges the
+    short question into the same region of space as the long passages that
+    answer it. Embedding a query as a DOCUMENT quietly degrades retrieval.
+    """
+    client = get_client()
+    config = types.EmbedContentConfig(task_type=_TASK_TYPE_QUERY)
+    response = client.models.embed_content(
+        model=_MODEL,
+        contents=query,
+        config=config,
+    )
+    return _normalize(response.embeddings[0].values)

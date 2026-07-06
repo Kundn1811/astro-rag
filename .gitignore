@@ -18,6 +18,10 @@ CLAUDE.local.md
 data/raw/*
 !data/raw/.gitkeep
 
+# Qdrant's on-disk index (recreated by re-ingesting; don't commit)
+qdrant_storage/   # docker server volume
+qdrant_local/     # embedded-mode data
+
 # IDE / OS
 .vscode/
 .idea/
