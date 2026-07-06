@@ -9,6 +9,7 @@ is Day 3's /query path.
 
 from pathlib import Path
 
+import sparse_encoder
 import vectorstore
 from ingestion.chunker import chunk_text
 from ingestion.embedder import embed_documents
@@ -35,10 +36,11 @@ def index_document(
     if not chunks:
         return {"source": source, "chunks": 0, "note": "no extractable text"}
 
-    vectors = embed_documents(chunks)                         # Stage 3: EMBED
+    dense_vectors = embed_documents(chunks)                   # Stage 3a: dense EMBED
+    sparse_vectors = [sparse_encoder.encode(c) for c in chunks]  # Stage 3b: sparse
 
     vectorstore.ensure_collection()                           # Stage 4: STORE
     vectorstore.delete_by_source(source)  # clear a prior version, if any
-    written = vectorstore.upsert_chunks(chunks, vectors, source)
+    written = vectorstore.upsert_chunks(chunks, dense_vectors, sparse_vectors, source)
 
     return {"source": source, "chunks": len(chunks), "written": written}

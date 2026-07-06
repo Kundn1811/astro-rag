@@ -24,21 +24,27 @@ _DEFAULT_LOCATION = "us-central1"
 _client: genai.Client | None = None
 
 
+def get_project() -> str:
+    """Resolve the GCP project id: GOOGLE_CLOUD_PROJECT, else the credentials JSON.
+
+    Shared by the Gemini client (here) and the reranker (reranker.py), so the
+    credential lookup lives in one place.
+    """
+    creds_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+    if not creds_path:
+        raise RuntimeError(
+            "GOOGLE_APPLICATION_CREDENTIALS is not set. Point it at your "
+            "Vertex AI service-account JSON (in .env or the shell)."
+        )
+    return os.environ.get("GOOGLE_CLOUD_PROJECT") or _project_from_credentials(creds_path)
+
+
 def get_client() -> genai.Client:
     """Return a cached Vertex AI Gemini client."""
     global _client
     if _client is None:
-        creds_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
-        if not creds_path:
-            raise RuntimeError(
-                "GOOGLE_APPLICATION_CREDENTIALS is not set. Point it at your "
-                "Vertex AI service-account JSON (in .env or the shell)."
-            )
-        project = os.environ.get("GOOGLE_CLOUD_PROJECT") or _project_from_credentials(
-            creds_path
-        )
         location = os.environ.get("GOOGLE_CLOUD_LOCATION", _DEFAULT_LOCATION)
-        _client = genai.Client(vertexai=True, project=project, location=location)
+        _client = genai.Client(vertexai=True, project=get_project(), location=location)
     return _client
 
 

@@ -12,3 +12,6 @@ python-dotenv==1.2.2   # load GEMINI_API_KEY from .env
 
 # Vector store (Day 3)
 qdrant-client==1.18.0  # Qdrant: store vectors + similarity search
+
+# Reranking (Day 4)
+google-cloud-discoveryengine==0.20.1  # Vertex AI Ranking API (semantic-ranker)
