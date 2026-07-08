@@ -1,7 +1,8 @@
 """FastAPI entrypoint for astro-rag.
 
 Endpoints:
-    GET  /              liveness banner
+    GET  /              chat UI (static page)
+    GET  /api           liveness banner (JSON)
     GET  /health        health check
     POST /ingest        index a document from data/raw/ into the vector store
     POST /query         answer a question from the corpus (retrieve + generate)
@@ -13,7 +14,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 # Load .env BEFORE importing anything that reads credentials at call time, so
@@ -40,9 +42,19 @@ app = FastAPI(title="astro-rag", version="0.1.0")
 # Documents live here; the /ingest endpoint only ever reads from this folder.
 _DATA_DIR = (Path(__file__).parent / "data" / "raw").resolve()
 
+# The chat UI (Day 5) is a single self-contained static page served from here.
+_STATIC_DIR = (Path(__file__).parent / "static").resolve()
+app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
+
 
 @app.get("/")
 async def root():
+    """Serve the chat UI. The old JSON banner now lives at /api."""
+    return FileResponse(_STATIC_DIR / "index.html")
+
+
+@app.get("/api")
+async def api_banner():
     return {"message": "astro-rag is running. See /docs for the API."}
 
 
