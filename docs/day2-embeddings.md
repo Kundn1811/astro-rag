@@ -1,6 +1,6 @@
 # Day 2 — Embeddings (concept)
 
-> Goal of the day: turn chunks into vectors with Gemini `text-embedding-004`,
+> Goal of the day: turn chunks into vectors with Vertex AI `text-embedding-005`,
 > then persist them to Qdrant. This file is the *why* behind the code.
 
 ---
@@ -56,7 +56,7 @@ Three common metrics:
   normalized to unit length.
 - **Euclidean (L2) distance** — straight-line distance.
 
-Key fact: `text-embedding-004` returns **normalized (unit-length) vectors**, so
+Key fact: `text-embedding-005` returns **normalized (unit-length) vectors**, so
 cosine and dot product give the same ranking.
 
 You pick a distance metric when you create the Qdrant collection (Day 3). Use
@@ -67,7 +67,7 @@ decision, not a formality — the wrong metric silently degrades retrieval.
 
 ## 4. Dimensionality
 
-`text-embedding-004` outputs **768 dimensions** by default.
+`text-embedding-005` outputs **768 dimensions** by default.
 
 Don't try to interpret individual dimensions — no single number is "the
 cat-ness." Meaning is distributed across all 768. More dimensions = more
@@ -89,7 +89,7 @@ your credentials, navigate to Settings -> Security...") are DIFFERENT KINDS of
 text — one is a short question, one is a declarative passage. A naive model
 embeds them in slightly mismatched regions of space, hurting retrieval.
 
-Gemini solves this with a **`task_type` parameter**:
+`text-embedding-005` solves this with a **`task_type` parameter**:
 
 - Embed corpus chunks with  `RETRIEVAL_DOCUMENT`
 - Embed incoming queries with `RETRIEVAL_QUERY`
@@ -108,7 +108,7 @@ Two rules fall out of this, and both bite people in production:
 
 ## 6. Input limits tie back to your chunker
 
-`text-embedding-004` accepts up to **2048 tokens** per input. Your chunks are
+`text-embedding-005` accepts up to **2048 tokens** per input. Your chunks are
 ~500 tokens, comfortably under — that's not a coincidence.
 
 Chunk size is a three-way balance:
@@ -138,7 +138,7 @@ embeddings are half of WHY the limit exists.
 
 When we write the Day 2 embedding step, the only real decisions are:
 
-1. Model:      `text-embedding-004`  (768-dim, normalized)
+1. Model:      `text-embedding-005`  (768-dim, normalized)
 2. task_type:  `RETRIEVAL_DOCUMENT`  for chunks
 3. Batch the chunks into few API calls
 4. Output shape: `list[chunk] -> list[vector]`, ready to hand to Qdrant
