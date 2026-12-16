@@ -19,8 +19,9 @@ data/raw/*
 !data/raw/.gitkeep
 
 # Qdrant's on-disk index (recreated by re-ingesting; don't commit)
-qdrant_storage/   # docker server volume
-qdrant_local/     # embedded-mode data
+# qdrant_storage/ = docker server volume, qdrant_local/ = embedded-mode data.
+qdrant_storage/
+qdrant_local/
 
 # IDE / OS
 .vscode/
